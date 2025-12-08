@@ -2,7 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'models/motion_type.dart';
-import 'services/motion_service.dart';
+import 'services/stable_motion_service.dart';
 import 'services/step_service.dart';
 import 'services/location_service.dart';
 import 'utils/duration_formatter.dart';
@@ -98,33 +98,202 @@ class _MotionHomePageState extends State<MotionHomePage> {
     super.dispose();
   }
 
+  Color _getMotionColor(MotionType type) {
+    switch (type) {
+      case MotionType.running:
+        return Colors.orangeAccent;
+      case MotionType.walking:
+        return Colors.greenAccent.shade700;
+      case MotionType.standing:
+      default:
+        return Colors.indigoAccent;
+    }
+  }
+
+  IconData _getMotionIcon(MotionType type) {
+    switch (type) {
+      case MotionType.running:
+        return Icons.directions_run;
+      case MotionType.walking:
+        return Icons.directions_walk;
+      case MotionType.standing:
+      default:
+        return Icons.accessibility_new;
+    }
+  }
+
+  String _translateMotion(MotionType type) {
+    switch (type) {
+      case MotionType.running:
+        return 'Running';
+      case MotionType.walking:
+        return 'Walking';
+      case MotionType.standing:
+      default:
+        return 'Standing';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+
+    final currentColor = _getMotionColor(_motionType);
+
     return Scaffold(
-      appBar: AppBar(title: Text('User Motion Tracker')),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
+      appBar: AppBar(
+        title: Text('User Motion Tracker', style: TextStyle(fontWeight: FontWeight.bold)),
+        centerTitle: true,
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black87,
+        elevation: 0,
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20.0),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Current motion: ${_motionType.name}', style: TextStyle(fontSize: 20)),
-            SizedBox(height: 10),
-            Text('Steps: $_steps', style: TextStyle(fontSize: 20)),
-            Text('Distance: ${_distance.toStringAsFixed(2)} m', style: TextStyle(fontSize: 20)),
-            SizedBox(height: 20),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 30.0, horizontal: 20.0),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [currentColor.withOpacity(0.8), currentColor],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(25),
+                boxShadow: [
+                  BoxShadow(
+                    color: currentColor.withOpacity(0.4),
+                    blurRadius: 15,
+                    offset: Offset(0, 8),
+                  )
+                ],
+              ),
+              child: Column(
+                children: [
+                  Icon(_getMotionIcon(_motionType), size: 60, color: Colors.white),
+                  SizedBox(height: 10),
+                  Text(
+                    _translateMotion(_motionType).toUpperCase(),
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                  SizedBox(height: 5),
+                  Text(
+                    "Current status",
+                    style: TextStyle(color: Colors.white70, fontSize: 14),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(height: 25),
 
-            Text('GPS Data:', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-            Text('Speed: ${_speedKmh.toStringAsFixed(1)} km/h', style: TextStyle(fontSize: 18)),
-            Text('Altitude: ${_altitude.toStringAsFixed(1)} m', style: TextStyle(fontSize: 18)),
+            Text("Statistics", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87)),
+            SizedBox(height: 15),
 
-            SizedBox(height: 20),
-            Text('Activity time:', style: TextStyle(fontSize: 20)),
-            Text('Standing: ${formatDuration(_activityTime[MotionType.standing]!)}', style: TextStyle(fontSize: 18)),
-            Text('Walking: ${formatDuration(_activityTime[MotionType.walking]!)}', style: TextStyle(fontSize: 18)),
-            Text('Running: ${formatDuration(_activityTime[MotionType.running]!)}', style: TextStyle(fontSize: 18)),
+            Row(
+              children: [
+                Expanded(child: _buildStatCard("Steps", "$_steps", Icons.directions_walk, Colors.blue)),
+                SizedBox(width: 15),
+                Expanded(child: _buildStatCard("Distance", "${_distance.toStringAsFixed(2)} m", Icons.map, Colors.purple)),
+              ],
+            ),
+            SizedBox(height: 15),
+
+            Row(
+              children: [
+                Expanded(child: _buildStatCard("Speed", "${_speedKmh.toStringAsFixed(1)} km/h", Icons.speed, Colors.redAccent)),
+                SizedBox(width: 15),
+                Expanded(child: _buildStatCard("Altitude", "${_altitude.toStringAsFixed(1)} m", Icons.terrain, Colors.teal)),
+              ],
+            ),
+
+            SizedBox(height: 30),
+
+            Text("Time Summary", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87)),
+            SizedBox(height: 15),
+
+            Container(
+              padding: EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: [
+                  BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: Offset(0, 4))
+                ],
+              ),
+              child: Column(
+                children: [
+                  _buildActivityRow("Standing", _activityTime[MotionType.standing]!, Icons.accessibility_new, Colors.indigoAccent),
+                  SizedBox(height: 10),
+                  _buildActivityRow("Walking", _activityTime[MotionType.walking]!, Icons.directions_walk, Colors.green),
+                  SizedBox(height: 10),
+                  _buildActivityRow("Running", _activityTime[MotionType.running]!, Icons.directions_run, Colors.orange),
+                ],
+              ),
+            ),
+
           ],
-        ),
+        )
+      )
+    );
+
+  }
+
+  Widget _buildStatCard(String title, String value, IconData icon, Color color) {
+    return Container(
+      padding: EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 10, offset: Offset(0, 5))
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: color.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, color: color, size: 24),
+          ),
+          SizedBox(height: 12),
+          Text(value, style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+          SizedBox(height: 4),
+          Text(title, style: TextStyle(color: Colors.grey[600], fontSize: 14)),
+        ],
       ),
     );
   }
+
+  Widget _buildActivityRow(String label, Duration duration, IconData icon, Color color) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8.0),
+      child: Row(
+        children: [
+          Container(
+            padding: EdgeInsets.all(8),
+            decoration: BoxDecoration(color: color.withOpacity(0.1), shape: BoxShape.circle),
+            child: Icon(icon, color: color, size: 20),
+          ),
+          SizedBox(width: 15),
+          Text(label, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+          Spacer(),
+          Text(
+            formatDuration(duration),
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black87),
+          )
+        ],
+      )
+    );
+  }
+
 }
