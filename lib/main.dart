@@ -5,6 +5,7 @@ import 'models/motion_type.dart';
 import 'services/stable_motion_service.dart';
 import 'services/step_service.dart';
 import 'services/location_service.dart';
+import 'services/hybrid_speed_service.dart';
 import 'utils/duration_formatter.dart';
 
 void main() => runApp(MyApp());
@@ -29,11 +30,11 @@ class _MotionHomePageState extends State<MotionHomePage> {
   final MotionService _motionService = MotionService();
   final StepService _stepService = StepService();
   final LocationService _locationService = LocationService();
+  late HybridSpeedService _hybridSpeedService;
 
   MotionType _motionType = MotionType.standing;
   int _steps = 0;
   double _distance = 0;
-
   double _speedKmh = 0.0;
   double _altitude = 0.0;
 
@@ -47,12 +48,20 @@ class _MotionHomePageState extends State<MotionHomePage> {
   StreamSubscription<MotionType>? _motionSub;
   StreamSubscription<int>? _stepSub;
   StreamSubscription<LocationModel>? _locationSub;
+  StreamSubscription<double>? _speedSub;
   Timer? _timer;
 
   @override
   void initState() {
     super.initState();
     _lastUpdate = DateTime.now();
+
+    _hybridSpeedService = HybridSpeedService(
+      locationService: _locationService,
+      motionService: _motionService,
+      stepService: _stepService,
+    );
+
 
     _motionSub = _motionService.motionStream().listen((motion) {
       setState(() {
@@ -67,9 +76,14 @@ class _MotionHomePageState extends State<MotionHomePage> {
       });
     });
 
+    _speedSub = _hybridSpeedService.speedStream.listen((speed) {
+      setState(() {
+        _speedKmh = speed;
+      });
+    });
+
     _locationSub = _locationService.getLocationStream().listen((data) {
       setState(() {
-        _speedKmh = data.speedKmh;
         _altitude = data.altitude;
       });
     });
@@ -94,6 +108,8 @@ class _MotionHomePageState extends State<MotionHomePage> {
     _motionSub?.cancel();
     _stepSub?.cancel();
     _locationSub?.cancel();
+    _speedSub?.cancel();
+    _hybridSpeedService.dispose();
     _timer?.cancel();
     super.dispose();
   }
@@ -136,112 +152,110 @@ class _MotionHomePageState extends State<MotionHomePage> {
 
   @override
   Widget build(BuildContext context) {
-
     final currentColor = _getMotionColor(_motionType);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text('User Motion Tracker', style: TextStyle(fontWeight: FontWeight.bold)),
-        centerTitle: true,
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black87,
-        elevation: 0,
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20.0),
-        child: Column(
-          children: [
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 30.0, horizontal: 20.0),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [currentColor.withOpacity(0.8), currentColor],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(25),
-                boxShadow: [
-                  BoxShadow(
-                    color: currentColor.withOpacity(0.4),
-                    blurRadius: 15,
-                    offset: Offset(0, 8),
-                  )
-                ],
-              ),
-              child: Column(
-                children: [
-                  Icon(_getMotionIcon(_motionType), size: 60, color: Colors.white),
-                  SizedBox(height: 10),
-                  Text(
-                    _translateMotion(_motionType).toUpperCase(),
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 24,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.2,
+        appBar: AppBar(
+          title: Text('User Motion Tracker', style: TextStyle(fontWeight: FontWeight.bold)),
+          centerTitle: true,
+          backgroundColor: Colors.white,
+          foregroundColor: Colors.black87,
+          elevation: 0,
+        ),
+        body: SingleChildScrollView(
+            padding: const EdgeInsets.all(20.0),
+            child: Column(
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 30.0, horizontal: 20.0),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [currentColor.withOpacity(0.8), currentColor],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
                     ),
+                    borderRadius: BorderRadius.circular(25),
+                    boxShadow: [
+                      BoxShadow(
+                        color: currentColor.withOpacity(0.4),
+                        blurRadius: 15,
+                        offset: Offset(0, 8),
+                      )
+                    ],
                   ),
-                  SizedBox(height: 5),
-                  Text(
-                    "Current status",
-                    style: TextStyle(color: Colors.white70, fontSize: 14),
+                  child: Column(
+                    children: [
+                      Icon(_getMotionIcon(_motionType), size: 60, color: Colors.white),
+                      SizedBox(height: 10),
+                      Text(
+                        _translateMotion(_motionType).toUpperCase(),
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.2,
+                        ),
+                      ),
+                      SizedBox(height: 5),
+                      Text(
+                        "Current status",
+                        style: TextStyle(color: Colors.white70, fontSize: 14),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
-            SizedBox(height: 25),
+                ),
+                SizedBox(height: 25),
 
-            Text("Statistics", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87)),
-            SizedBox(height: 15),
+                Text("Statistics", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87)),
+                SizedBox(height: 15),
 
-            Row(
-              children: [
-                Expanded(child: _buildStatCard("Steps", "$_steps", Icons.directions_walk, Colors.blue)),
-                SizedBox(width: 15),
-                Expanded(child: _buildStatCard("Distance", "${_distance.toStringAsFixed(2)} m", Icons.map, Colors.purple)),
+                Row(
+                  children: [
+                    Expanded(child: _buildStatCard("Steps", "$_steps", Icons.directions_walk, Colors.blue)),
+                    SizedBox(width: 15),
+                    Expanded(child: _buildStatCard("Distance", "${_distance.toStringAsFixed(2)} m", Icons.map, Colors.purple)),
+                  ],
+                ),
+                SizedBox(height: 15),
+
+                Row(
+                  children: [
+                    Expanded(child: _buildStatCard("Speed", "${_speedKmh.toStringAsFixed(1)} km/h", Icons.speed, Colors.redAccent)),
+                    SizedBox(width: 15),
+                    Expanded(child: _buildStatCard("Altitude", "${_altitude.toStringAsFixed(1)} m", Icons.terrain, Colors.teal)),
+                  ],
+                ),
+
+                SizedBox(height: 30),
+
+                Text("Time Summary", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87)),
+                SizedBox(height: 15),
+
+                Container(
+                  padding: EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: Offset(0, 4))
+                    ],
+                  ),
+                  child: Column(
+                    children: [
+                      _buildActivityRow("Standing", _activityTime[MotionType.standing]!, Icons.accessibility_new, Colors.indigoAccent),
+                      SizedBox(height: 10),
+                      _buildActivityRow("Walking", _activityTime[MotionType.walking]!, Icons.directions_walk, Colors.green),
+                      SizedBox(height: 10),
+                      _buildActivityRow("Running", _activityTime[MotionType.running]!, Icons.directions_run, Colors.orange),
+                    ],
+                  ),
+                ),
+
               ],
-            ),
-            SizedBox(height: 15),
-
-            Row(
-              children: [
-                Expanded(child: _buildStatCard("Speed", "${_speedKmh.toStringAsFixed(1)} km/h", Icons.speed, Colors.redAccent)),
-                SizedBox(width: 15),
-                Expanded(child: _buildStatCard("Altitude", "${_altitude.toStringAsFixed(1)} m", Icons.terrain, Colors.teal)),
-              ],
-            ),
-
-            SizedBox(height: 30),
-
-            Text("Time Summary", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87)),
-            SizedBox(height: 15),
-
-            Container(
-              padding: EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: Offset(0, 4))
-                ],
-              ),
-              child: Column(
-                children: [
-                  _buildActivityRow("Standing", _activityTime[MotionType.standing]!, Icons.accessibility_new, Colors.indigoAccent),
-                  SizedBox(height: 10),
-                  _buildActivityRow("Walking", _activityTime[MotionType.walking]!, Icons.directions_walk, Colors.green),
-                  SizedBox(height: 10),
-                  _buildActivityRow("Running", _activityTime[MotionType.running]!, Icons.directions_run, Colors.orange),
-                ],
-              ),
-            ),
-
-          ],
+            )
         )
-      )
     );
-
   }
 
   Widget _buildStatCard(String title, String value, IconData icon, Color color) {
@@ -276,24 +290,23 @@ class _MotionHomePageState extends State<MotionHomePage> {
 
   Widget _buildActivityRow(String label, Duration duration, IconData icon, Color color) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8.0),
-      child: Row(
-        children: [
-          Container(
-            padding: EdgeInsets.all(8),
-            decoration: BoxDecoration(color: color.withOpacity(0.1), shape: BoxShape.circle),
-            child: Icon(icon, color: color, size: 20),
-          ),
-          SizedBox(width: 15),
-          Text(label, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
-          Spacer(),
-          Text(
-            formatDuration(duration),
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black87),
-          )
-        ],
-      )
+        padding: const EdgeInsets.symmetric(vertical: 8.0),
+        child: Row(
+          children: [
+            Container(
+              padding: EdgeInsets.all(8),
+              decoration: BoxDecoration(color: color.withOpacity(0.1), shape: BoxShape.circle),
+              child: Icon(icon, color: color, size: 20),
+            ),
+            SizedBox(width: 15),
+            Text(label, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+            Spacer(),
+            Text(
+              formatDuration(duration),
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.black87),
+            )
+          ],
+        )
     );
   }
-
 }
